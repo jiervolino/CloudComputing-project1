@@ -1,6 +1,5 @@
 # STAGE 1: Build Environment
 FROM golang:1.24-alpine AS builder
-
 WORKDIR /app
 
 # Cache dependencies
@@ -13,11 +12,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o news-cli ./cmd/news-cl
 
 # STAGE 2: Minimal Executable Image
 FROM alpine:latest
-
-# Install root CA certificates so Go can make HTTPS requests to newsapi.org
 RUN apk --no-cache add ca-certificates
 
-WORKDIR /app
-COPY --from=builder /app/news-cli .
+# Copy binary to system PATH so it doesn't get shadowed by the mount
+COPY --from=builder /app/news-cli /usr/local/bin/news-cli
 
-ENTRYPOINT ["./news-cli"]
+WORKDIR /app
+ENTRYPOINT ["news-cli"]
