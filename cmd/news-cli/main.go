@@ -70,7 +70,8 @@ func main() {
 			continue
 		}
 
-		// Package collected input values into a RequestJob struct expected by the service package		job := service.RequestJob{
+		// Package collected input values into a RequestJob struct expected by the service package		
+		job := service.RequestJob{
 			Topic:  topic,
 			Days:   days,
 			Max:    maxArticles,
@@ -79,7 +80,8 @@ func main() {
 
 		fmt.Println("\nProcessing request...")
 
-		// Process search concurrently (fetching, caching, and querying from DB/API)		articles, err := service.ProcessRequestConcurrent(database, job)
+		// Process search concurrently (fetching, caching, and querying from DB/API)		
+		articles, err := service.ProcessRequestConcurrent(database, job)
 		if err != nil {
 			fmt.Printf("Execution error: %v\n", err)
 			continue

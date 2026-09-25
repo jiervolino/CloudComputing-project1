@@ -35,7 +35,8 @@ func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArti
 		// Receive the job from jobChan (blocking wait until job is sent)
 		req := <-jobChan
 
-		// Check database to see how many days back have already been searched for this topic		coveredDays, err := db.GetSearchCoverage(database, req.Topic)
+		// Check database to see how many days back have already been searched for this topic		
+		coveredDays, err := db.GetSearchCoverage(database, req.Topic)
 		if err != nil {
 			resultChan <- ResponseResult{Error: fmt.Errorf("read search history error: %w", err)}
 			return
