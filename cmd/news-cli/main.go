@@ -32,11 +32,18 @@ func main() {
 	for {
 		fmt.Println("\nEnter search details (or type 'exit' to quit)")
 
-		// 1. Prompt for Topic
-		topic := promptInput(reader, "Search Topic")
-		if strings.ToLower(topic) == "exit" {
-			fmt.Println("Exiting News CLI. Goodbye!")
-			break
+		// 1. Prompt for Topic (repeats until valid input is given)
+		var topic string
+		for {
+			topic = promptInput(reader, "Search Topic")
+			if strings.ToLower(topic) == "exit" {
+				fmt.Println("Exiting News CLI. Goodbye!")
+				return
+			}
+			if topic != "" {
+				break // Valid non-empty topic received
+			}
+			fmt.Println("Topic cannot be empty. Please enter a valid topic.")
 		}
 
 		// 2. Prompt for Days
