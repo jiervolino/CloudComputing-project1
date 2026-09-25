@@ -20,10 +20,15 @@ type CachedArticle struct {
 
 // InitDB initializes tables for articles and search history tracking
 func InitDB(dbPath string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dbPath)
+	// Enable WAL mode & busy timeout directly in the connection string
+	dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", dbPath)
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database: %w", err)
 	}
+
+	// Restrict open write connections to avoid database lock collisions under high concurrency
+	db.SetMaxOpenConns(1)
 
 	createTableQuery := `
 	CREATE TABLE IF NOT EXISTS articles (

@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"time"
 
-	"news-fetcher/internal/api"
 	"news-fetcher/internal/db"
+	"news-fetcher/internal/service"
 )
 
 func main() {
@@ -18,74 +17,35 @@ func main() {
 	apiKeyFlag := flag.String("key", "", "NewsAPI key")
 	flag.Parse()
 
-	// Check CLI flag first; fallback to environment variable
+	// Fallback to environment variable if CLI flag is not provided
 	apiKey := *apiKeyFlag
 	if apiKey == "" {
 		apiKey = os.Getenv("NEWSAPI_KEY")
 	}
 
+	// Initialize SQLite connection
 	database, err := db.InitDB("news.db")
 	if err != nil {
 		log.Fatalf("Database initialization error: %v", err)
 	}
 	defer database.Close()
 
-	// 1. Check existing coverage for this topic
-	coveredDays, err := db.GetSearchCoverage(database, *topic)
+	// Package the command arguments into a request job
+	job := service.RequestJob{
+		Topic:  *topic,
+		Days:   *days,
+		Max:    *max,
+		APIKey: apiKey,
+	}
+
+	// Process search via goroutines and channels
+	articles, source, err := service.ProcessRequestConcurrent(database, job)
 	if err != nil {
-		log.Fatalf("Error reading search history: %v", err)
+		log.Fatalf("Execution error: %v", err)
 	}
 
-	now := time.Now()
-
-	// Case 1: Full Cache Hit
-	if coveredDays >= *days {
-		fmt.Printf("[CACHE HIT] Full %d days already cached for topic '%s'. Zero API calls needed.\n\n", *days, *topic)
-		cached, err := db.GetArticlesByTopicAndDate(database, *topic, *days, *max)
-		if err != nil {
-			log.Fatalf("Error reading cache: %v", err)
-		}
-		printArticles(cached)
-		return
-	}
-
-	// Case 2: Cache Miss or Partial Cache Miss
-	if apiKey == "" {
-		log.Fatal("API key required via .env (NEWSAPI_KEY) or flag (-key=<API_KEY>) to fetch missing dates.")
-	}
-
-	fromDate := now.AddDate(0, 0, -*days).Format("2006-01-02")
-	var toDate string
-
-	if coveredDays == 0 {
-		fmt.Printf("[CACHE MISS] No cache for topic '%s'. Fetching full range (past %d days) from API...\n\n", *topic, *days)
-	} else {
-		toDate = now.AddDate(0, 0, -coveredDays).Format("2006-01-02")
-		fmt.Printf("[PARTIAL CACHE HIT] Topic '%s' already cached for %d days. Fetching ONLY gap: %s to %s from API...\n\n",
-			*topic, coveredDays, fromDate, toDate)
-	}
-
-	freshArticles, err := api.FetchNewsWindow(apiKey, *topic, fromDate, toDate, *max)
-	if err != nil {
-		log.Fatalf("API fetch error: %v", err)
-	}
-
-	// Save the missing window to the database
-	for _, a := range freshArticles {
-		parsedTime, _ := time.Parse(time.RFC3339, a.PublishedAt)
-		_ = db.SaveArticle(database, *topic, a.Title, a.Author, parsedTime, a.Description, a.URL)
-	}
-
-	// Update the coverage in SQLite to the newly expanded range
-	_ = db.UpdateSearchCoverage(database, *topic, *days)
-
-	// Pull combined results from the database
-	allArticles, err := db.GetArticlesByTopicAndDate(database, *topic, *days, *max)
-	if err != nil {
-		log.Fatalf("Error retrieving merged articles: %v", err)
-	}
-
-	printArticles(allArticles)
+	fmt.Printf("[%s HIT] Retrieved %d articles for topic '%s'\n\n", source, len(articles), *topic)
+	printArticles(articles)
 }
 
 func printArticles(articles []db.CachedArticle) {
