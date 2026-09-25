@@ -8,6 +8,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// CachedArticle defines the Go representation of a news article record stored in the database.
 type CachedArticle struct {
 	ID          int64
 	Topic       string
@@ -21,7 +22,8 @@ type CachedArticle struct {
 
 // InitDB initializes tables for articles and search history tracking
 func InitDB(dbPath string) (*sql.DB, error) {
-	// Enable WAL mode & busy timeout directly in the connection string
+	// Enable WAL (Write-Ahead Logging) for better concurrent read/write performance
+	// and set a 5000ms busy timeout before failing when locked.
 	dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -31,6 +33,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	// Restrict open write connections to avoid database lock collisions under high concurrency
 	db.SetMaxOpenConns(1)
 
+	// SQL statements to set up schema for storing articles and search coverage tracking.
 	createTableQuery := `
 	CREATE TABLE IF NOT EXISTS articles (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,8 +52,9 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		last_queried_at DATETIME NOT NULL
 	);
 	`
+	// Execute schema setup script
 	if _, err := db.Exec(createTableQuery); err != nil {
-		db.Close()
+		db.Close() // Ensure connection closes if table creation fails
 		return nil, fmt.Errorf("failed to initialize schema: %w", err)
 	}
 
@@ -61,6 +65,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 func GetSearchCoverage(db *sql.DB, topic string) (int, error) {
 	query := `SELECT max_days_covered FROM searches WHERE topic = ?;`
 	var daysCovered int
+	// QueryRow executes the query and expects a single row response.
 	err := db.QueryRow(query, topic).Scan(&daysCovered)
 	if err == sql.ErrNoRows {
 		return 0, nil // Never searched before
@@ -73,6 +78,7 @@ func GetSearchCoverage(db *sql.DB, topic string) (int, error) {
 
 // UpdateSearchCoverage records the expanded coverage for a topic
 func UpdateSearchCoverage(db *sql.DB, topic string, days int) error {
+	// inserts a new record, or updates max_days_covered if higher than existing
 	query := `
 	INSERT INTO searches (topic, max_days_covered, last_queried_at)
 	VALUES (?, ?, ?)
@@ -86,8 +92,11 @@ func UpdateSearchCoverage(db *sql.DB, topic string, days int) error {
 
 // GetArticlesByTopicAndDate retrieves cached articles for a topic within N days
 func GetArticlesByTopicAndDate(db *sql.DB, topic string, days int, maxLimit int) ([]CachedArticle, error) {
+	
+	// Calculate the starting timestamp cutoff (e.g., current time minus 'days' days)
 	fromDate := time.Now().AddDate(0, 0, -days)
 
+	// COALESCE converts SQL NULL fields to empty strings or default fallback strings.
 	query := `
 	SELECT id, topic, title, COALESCE(author, 'Unknown'), published_at, COALESCE(description, ''), url
 	FROM articles
@@ -103,6 +112,7 @@ func GetArticlesByTopicAndDate(db *sql.DB, topic string, days int, maxLimit int)
 	defer rows.Close()
 
 	var results []CachedArticle
+	// Iterate through each matching database record
 	for rows.Next() {
 		var a CachedArticle
 		if err := rows.Scan(&a.ID, &a.Topic, &a.Title, &a.Author, &a.PublishedAt, &a.Description, &a.URL); err != nil {
