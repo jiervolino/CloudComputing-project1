@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"time"
 
+	// local packages for internal API and database
 	"news-fetcher/internal/api"
 	"news-fetcher/internal/db"
 )
 
+// RequestJob encapsulates the user input needed to query news.
 type RequestJob struct {
 	Topic  string
 	Days   int
@@ -16,20 +18,24 @@ type RequestJob struct {
 	APIKey string
 }
 
+// ResponseResult is a wrapper struct passed through channels containing either data or an error.
 type ResponseResult struct {
 	Articles []db.CachedArticle
 	Error    error
 }
 
+// ProcessRequestConcurrent handles news retrieval using goroutines, channels, and a caching system.
 func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArticle, error) {
+	// Create buffered channels with size 1 for asynchronous job communication
 	jobChan := make(chan RequestJob, 1)
 	resultChan := make(chan ResponseResult, 1)
 
+	// Launch a background goroutine to handle processing concurrently
 	go func() {
+		// Receive the job from jobChan (blocking wait until job is sent)
 		req := <-jobChan
 
-		// Check search history
-		coveredDays, err := db.GetSearchCoverage(database, req.Topic)
+		// Check database to see how many days back have already been searched for this topic		coveredDays, err := db.GetSearchCoverage(database, req.Topic)
 		if err != nil {
 			resultChan <- ResponseResult{Error: fmt.Errorf("read search history error: %w", err)}
 			return
@@ -39,6 +45,7 @@ func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArti
 
 		// Case 1: Full Cache Hit
 		if coveredDays >= req.Days {
+			// If requested days are within already-covered history, bypass API call completely
 			cached, err := db.GetArticlesByTopicAndDate(database, req.Topic, req.Days, req.Max)
 			if err != nil {
 				resultChan <- ResponseResult{Error: err}
@@ -57,6 +64,7 @@ func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArti
 		fromDate := now.AddDate(0, 0, -req.Days).Format("2006-01-02")
 		var toDate string
 		if coveredDays > 0 {
+			// If partially covered, only ask API for dates older than what we already have
 			toDate = now.AddDate(0, 0, -coveredDays).Format("2006-01-02")
 		}
 
@@ -67,17 +75,19 @@ func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArti
 			cachedURLMap[item.URL] = true
 		}
 
+		// Fetch missing articles from external API
 		freshArticles, err := api.FetchNewsWindow(req.APIKey, req.Topic, fromDate, toDate, req.Max)
 		if err != nil {
 			resultChan <- ResponseResult{Error: fmt.Errorf("api error: %w", err)}
 			return
 		}
 
-		// Save fresh items to SQLite
+		// Insert newly fetched articles into SQLite database		
 		for _, a := range freshArticles {
 			parsedTime, _ := time.Parse(time.RFC3339, a.PublishedAt)
 			_ = db.SaveArticle(database, req.Topic, a.Title, a.Author, parsedTime, a.Description, a.URL)
 		}
+		// Expand search coverage in database to match requested days
 		_ = db.UpdateSearchCoverage(database, req.Topic, req.Days)
 
 		// Get all combined articles from DB
@@ -100,8 +110,13 @@ func ProcessRequestConcurrent(database *sql.DB, job RequestJob) ([]db.CachedArti
 		resultChan <- ResponseResult{Articles: finalArticles}
 	}()
 
+	// Send input job to the channel
 	jobChan <- job
+	
+	// Wait for and receive response from goroutine
 	res := <-resultChan
+	
+	// Clean up channels
 	close(jobChan)
 	close(resultChan)
 
