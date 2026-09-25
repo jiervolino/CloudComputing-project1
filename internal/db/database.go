@@ -16,6 +16,7 @@ type CachedArticle struct {
 	PublishedAt time.Time
 	Description string
 	URL         string
+	Source      string // "CACHE" or "API"
 }
 
 // InitDB initializes tables for articles and search history tracking
