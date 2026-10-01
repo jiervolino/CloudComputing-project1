@@ -29,12 +29,15 @@ type SearchCoverage struct {
 // InitDB initializes tables for articles and search history tracking
 func InitDB(dbPath string) (*sql.DB, error) {
 	dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", dbPath)
-	db, err := sql.Open("sqlite", dsn)
+	database, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database: %w", err)
 	}
 
-	db.SetMaxOpenConns(1)
+	// SQLite WAL mode permits concurrent readers alongside a writer
+	database.SetMaxOpenConns(10)
+	database.SetMaxIdleConns(5)
+	database.SetConnMaxLifetime(time.Hour)
 
 	createTableQuery := `
 	CREATE TABLE IF NOT EXISTS articles (
@@ -53,21 +56,21 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		max_days_covered INTEGER NOT NULL,
 		max_limit_covered INTEGER NOT NULL DEFAULT 0,
 		last_queried_at DATETIME NOT NULL
-	);`
+	);
+	`
 
-	if _, err := db.Exec(createTableQuery); err != nil {
-		db.Close()
+	if _, err := database.Exec(createTableQuery); err != nil {
+		database.Close()
 		return nil, fmt.Errorf("failed to initialize schema: %w", err)
 	}
 
-	return db, nil
+	return database, nil
 }
 
 // GetSearchCoverage checks past days and article count limits covered for a topic
 func GetSearchCoverage(db *sql.DB, topic string) (SearchCoverage, error) {
 	query := `SELECT max_days_covered, max_limit_covered FROM searches WHERE topic = ?;`
 	var cov SearchCoverage
-
 	err := db.QueryRow(query, topic).Scan(&cov.DaysCovered, &cov.LimitCovered)
 	if err == sql.ErrNoRows {
 		return SearchCoverage{DaysCovered: 0, LimitCovered: 0}, nil
@@ -87,7 +90,6 @@ func UpdateSearchCoverage(db *sql.DB, topic string, days int, maxLimit int) erro
 		max_days_covered = MAX(max_days_covered, excluded.max_days_covered),
 		max_limit_covered = MAX(max_limit_covered, excluded.max_limit_covered),
 		last_queried_at = excluded.last_queried_at;`
-
 	_, err := db.Exec(query, topic, days, maxLimit, time.Now())
 	return err
 }
@@ -95,7 +97,6 @@ func UpdateSearchCoverage(db *sql.DB, topic string, days int, maxLimit int) erro
 // GetArticlesByTopicAndDate retrieves cached articles for a topic within N days
 func GetArticlesByTopicAndDate(db *sql.DB, topic string, days int, maxLimit int) ([]CachedArticle, error) {
 	fromDate := time.Now().AddDate(0, 0, -days)
-
 	query := `
 	SELECT id, topic, title, COALESCE(author, 'Unknown'), published_at, COALESCE(description, ''), url
 	FROM articles
@@ -125,7 +126,6 @@ func SaveArticle(db *sql.DB, topic, title, author string, publishedAt time.Time,
 	query := `
 	INSERT OR IGNORE INTO articles (topic, title, author, published_at, description, url)
 	VALUES (?, ?, ?, ?, ?, ?);`
-
 	_, err := db.Exec(query, topic, title, author, publishedAt, description, articleURL)
 	return err
 }
