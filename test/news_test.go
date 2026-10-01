@@ -96,7 +96,7 @@ func TestConcurrentMultiUserAccess(t *testing.T) {
 
 	// Seed coverage and initial cached articles
 	topic := "concurrency"
-	_ = db.UpdateSearchCoverage(database, topic, 14)
+	_ = db.UpdateSearchCoverage(database, topic, 14, 20)
 	baseTime := time.Now().Add(-2 * time.Hour)
 
 	for i := 0; i < 20; i++ {
@@ -170,9 +170,9 @@ func TestIncrementalCacheAndAPILogic(t *testing.T) {
 	topic := "nasa"
 
 	// 1. Initial State: Zero days covered
-	coverage, err := db.GetSearchCoverage(database, topic)
-	if err != nil || coverage != 0 {
-		t.Fatalf("expected 0 coverage initially, got %d (err: %v)", coverage, err)
+	cov, err := db.GetSearchCoverage(database, topic)
+		if err != nil || cov.DaysCovered != 0 {
+    t.Fatalf("expected 0 coverage initially, got %d (err: %v)", cov.DaysCovered, err)
 	}
 
 	// 2. Query 1 (3 Days): Cache Miss -> calls live API
@@ -196,9 +196,9 @@ func TestIncrementalCacheAndAPILogic(t *testing.T) {
 		}
 	}
 
-	coverageAfterQ1, _ := db.GetSearchCoverage(database, topic)
-	if coverageAfterQ1 != 3 {
-		t.Fatalf("expected coverage to be 3 days, got %d", coverageAfterQ1)
+	covQ1, _ := db.GetSearchCoverage(database, topic)
+	if covQ1.DaysCovered != 3 || covQ1.LimitCovered != 2 {
+    	t.Fatalf("expected 3 days and limit 2, got %d days, limit %d", covQ1.DaysCovered, covQ1.LimitCovered)
 	}
 
 	// 3. Query 2 (Same topic, 3 Days): 100% CACHE HIT -> zero API calls
