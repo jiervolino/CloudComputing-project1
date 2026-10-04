@@ -27,10 +27,14 @@ func FetchNewsWindow(apiKey, topic, fromDate, toDate string, maxArticles int) ([
 	endpoint := "https://newsapi.org/v2/everything"
 	params := url.Values{}
 	params.Add("q", topic)
-	params.Add("from", fromDate)
+	
+	if fromDate != "" {
+		params.Add("from", fromDate)
+	}
 	if toDate != "" {
 		params.Add("to", toDate)
 	}
+	
 	params.Add("pageSize", fmt.Sprintf("%d", maxArticles))
 	params.Add("sortBy", "publishedAt")
 	params.Add("apiKey", apiKey)

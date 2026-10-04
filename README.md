@@ -1,8 +1,8 @@
 # News Aggregator CLI
 
-Sydney Fronheiser & Jenna Iervolino
-
-This repository contains the source code, Docker configuration, and documentation for Project 1 of Cloud Computing (FALL 2026) at Marist University, instructed by Dr. Rasit O. Topaloglu. 
+**Authors:** Sydney Fronheiser & Jenna Iervolino  
+**Course:** MSCS 621L: Cloud Computing (Fall 2026) — Marist University  
+**Instructor:** Dr. Rasit O. Topaloglu  
 
 ## Overview
 The project is a concurrent Command Line Interface (CLI) application built in Go, and it is packaged as a Docker container. It enables users to search for news articles on any topic, filter results over a specified time window, and set maximum outputs limits. A database is used as a cache layer to optimize response latency and minimize external API calls.
@@ -21,6 +21,22 @@ The project is a concurrent Command Line Interface (CLI) application built in Go
 
 **Docker**: Our goal is to produce the minimal final image size. 
 
+    Welcome to Jenna and Sydney's Interactive News CLI :)    
+
+Enter search details (or type 'exit' to quit)
+Search Topic: technology
+Days back to query: 3
+Max articles to return: 5
+```
+
+### Run Unit Test Script
+Ensure you set the environment varialbe with API key first.
+
+``` docker run --rm -e NEWSAPI_KEY=$env:NEWSAPI_KEY -v "${PWD}:/app" -w /app golang:1.24-alpine go test -v ./test/...```
+
+
+### Clear Database
+```rm news.db*```
 ## How to Run 
 
 ### Build your Docker image:
