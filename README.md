@@ -23,11 +23,11 @@ The project is a concurrent Command Line Interface (CLI) application built in Go
 
     Welcome to Jenna and Sydney's Interactive News CLI :)    
 
-Enter search details (or type 'exit' to quit)
-Search Topic: technology
-Days back to query: 3
-Max articles to return: 5
-```
+    Enter search details (or type 'exit' to quit)
+    Search Topic: technology
+    Days back to query: 3
+    Max articles to return: 5
+
 
 ### Run Unit Test Script
 Ensure you set the environment varialbe with API key first.
